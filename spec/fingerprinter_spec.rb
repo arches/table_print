@@ -29,6 +29,12 @@ describe Fingerprinter do
       expect(row.cells).to eq({'name of work' => "of mice and men"})
     end
 
+    it "fills every column that shares a display_method" do
+      rows = Fingerprinter.new.lift([Column.new(:name => "title"), Column.new(:name => "name of work", :display_method => "title")], OpenStruct.new(:title => "of mice and men"))
+      expect(rows.length).to eq 1
+      expect(rows.first.cells).to eq({'title' => "of mice and men", 'name of work' => "of mice and men"})
+    end
+
     it "turns multiple levels of columns into multiple rows" do
       rows = Fingerprinter.new.lift([Column.new(:name => "name"), Column.new(:name => "books.title")], OpenStruct.new(:name => "dale carnegie", :books => [OpenStruct.new(:title => "how to make influences")]))
       expect(rows.length).to eq 1

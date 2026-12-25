@@ -2,7 +2,7 @@ module TablePrint
   class Fingerprinter
     def lift(columns, object)
       @column_names_by_display_method = {}
-      columns.each { |c| @column_names_by_display_method[c.display_method] = c.name }
+      columns.each { |c| (@column_names_by_display_method[c.display_method] ||= []) << c.name }
 
       column_hash = display_methods_to_nested_hash(columns.collect(&:display_method))
 
@@ -45,7 +45,8 @@ module TablePrint
         else
           cell_value = TablePrint::Config.unreachable_value
         end
-        cells[@column_names_by_display_method[display_method]] = cell_value
+        # several columns can show the same method, each with options of its own
+        Array(@column_names_by_display_method[display_method]).each { |name| cells[name] = cell_value }
       end
 
       row.set_cell_values(cells)
