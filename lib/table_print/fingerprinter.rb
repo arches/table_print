@@ -34,7 +34,9 @@ module TablePrint
       cells = {}
       handleable_columns(hash).each do |method|
         display_method = (prefix == "" ? method : "#{prefix}.#{method}")
-        if method.is_a? Proc
+        if MISSING_ASSOCIATION.equal?(target)
+          cell_value = TablePrint::Config.unreachable_value
+        elsif method.is_a? Proc
           cell_value = method.call(target)
         elsif target.is_a? Hash and target.keys.include? method.to_sym
           cell_value = target[method.to_sym]
@@ -55,7 +57,7 @@ module TablePrint
       passable_columns(hash).collect do |name|
         recursing_prefix = "#{prefix}#{'.' unless prefix == ''}#{name}"
         group = RowGroup.new
-        group.add_children hash_to_rows(recursing_prefix, hash[name], target.send(name))
+        group.add_children hash_to_rows(recursing_prefix, hash[name], association(target, name))
         group
       end
     end
@@ -88,6 +90,34 @@ module TablePrint
         hash_level[method] ||= {}
       end
       hash
+    end
+
+    private
+
+    # A missing reader needs a row for its columns, unlike a reader returning nil or [].
+    MISSING_ASSOCIATION = Object.new.freeze
+    private_constant :MISSING_ASSOCIATION
+
+    def association(target, name)
+      return MISSING_ASSOCIATION if MISSING_ASSOCIATION.equal?(target)
+
+      # A proxy may supply a value through method_missing without advertising it.
+      child = target.send(name)
+      # OpenStruct returns nil for both an absent attribute and an explicit nil.
+      return MISSING_ASSOCIATION if nil.equal?(child) && !target.respond_to?(name, true)
+      child
+    rescue NoMethodError => error
+      raise if target.respond_to?(name, true)
+      # Don't silently discard a present key. Nested hash lookups are unsupported.
+      raise if target.is_a?(Hash) && (target.key?(name) || target.key?(name.to_sym))
+      raise unless missing_reader?(error, target, name)
+      MISSING_ASSOCIATION
+    end
+
+    def missing_reader?(error, target, name)
+      error.name.to_s == name && error.receiver.equal?(target)
+    rescue ArgumentError
+      false # A manually raised NoMethodError may have no receiver.
     end
   end
 end

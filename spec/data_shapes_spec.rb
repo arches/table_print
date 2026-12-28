@@ -281,6 +281,77 @@ describe "printing" do
     end
   end
 
+  describe "missing associations" do
+    it "marks each unreachable column but leaves nil and empty associations blank" do
+      author = Struct.new(:name, :books)
+      guest = Struct.new(:name)
+      rows = [
+        guest.new("anna"),
+        author.new("ben", [{ title: "Poems", year: 2001 }]),
+        author.new("cara", nil),
+        author.new("dave", []),
+        OpenStruct.new(name: "eve")
+      ]
+
+      expect(printed(rows, "name", { title: { display_method: "books.title" } }, "books.year")).to print_as <<~TABLE
+        NAME | TITLE          | BOOKS.YEAR
+        -----|----------------|---------------
+        anna | Method Missing | Method Missing
+        ben  | Poems          | 2001
+        cara |                |
+        dave |                |
+        eve  | Method Missing | Method Missing
+      TABLE
+    end
+
+    it "stops at a missing hash association even if later methods exist on Object" do
+      TablePrint::Config.set(:unreachable_value, ["-"])
+
+      expect(printed([{ name: "Ada" }], "name", "books.to_s", "books.class.name")).to print_as <<~TABLE
+        NAME | BOOKS.TO_S | BOOKS.CLASS.NAME
+        -----|------------|-----------------
+        Ada  | -          | -
+      TABLE
+    ensure
+      TablePrint::Config.clear(:unreachable_value)
+    end
+
+    it "keeps the column when an intermediate association is missing and the placeholder is nil" do
+      TablePrint::Config.set(:unreachable_value, [nil])
+      author = Struct.new(:books).new([{ title: "Poems" }])
+
+      expect(printed([author], "books.title", "books.publisher.name")).to print_as <<~TABLE
+        BOOKS.TITLE | BOOKS.PUBLISHER.NAME
+        ------------|---------------------
+        Poems       |
+      TABLE
+    ensure
+      TablePrint::Config.clear(:unreachable_value)
+    end
+
+    it "still follows an association provided only by method_missing" do
+      author = Object.new
+      def author.method_missing(name, *)
+        return [{ title: "Poems" }] if name == :books
+        super
+      end
+
+      expect(printed([author], "books.title")).to print_as <<~TABLE
+        BOOKS.TITLE
+        -----------
+        Poems
+      TABLE
+    end
+
+    it "propagates a NoMethodError raised inside an existing reader" do
+      author = Object.new
+      error = NoMethodError.new("inside books", :books, [], receiver: author)
+      author.define_singleton_method(:books) { raise error }
+
+      expect { printed([author], "books.title") }.to raise_error(error)
+    end
+  end
+
   describe "ORM-shaped objects" do
     it "reads column names from an ActiveRecord-style class.columns" do
       post = Class.new do
