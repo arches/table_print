@@ -66,5 +66,32 @@ describe TablePrint::FixedWidthFormatter do
     it "turns objects into strings before trying to format them" do
       expect(@f.format(123)).to eq "123       "
     end
+
+    it "counts characters when multibyte is off" do
+      expect(@f.format("東京都千代田区")).to eq "東京都千代田区   "
+    end
+
+    context "when multibyte is on" do
+      before(:each) { TablePrint::Config.set(:multibyte, [true]) }
+      after(:each) { TablePrint::Config.clear(:multibyte) }
+
+      it "leaves a field alone when its display width fits" do
+        expect(@f.format("東京都千代")).to eq "東京都千代"
+      end
+
+      it "truncates long fields by display width" do
+        expect(@f.format("a東京都千代田区")).to eq "a東京都..."
+      end
+
+      it "pads the column left over when a wide character doesn't fit" do
+        expect(@f.format("東京都千代田区")).to eq "東京都... "
+      end
+
+      it "truncates without the periods when the width can't fit them" do
+        expect(TablePrint::FixedWidthFormatter.new(3).format("東京都")).to eq "東 "
+        expect(TablePrint::FixedWidthFormatter.new(1).format("東京都")).to eq " "
+        expect(TablePrint::FixedWidthFormatter.new(0).format("東京都")).to eq ""
+      end
+    end
   end
 end
