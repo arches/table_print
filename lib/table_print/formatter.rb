@@ -25,8 +25,8 @@ module TablePrint
     end
 
     def format(value)
-      padding = width - length(value.to_s)
-      truncate(value) + (padding < 0 ? '' : " " * padding)
+      value = truncate(value)
+      value + " " * (width - length(value))
     end
 
     private
@@ -34,10 +34,17 @@ module TablePrint
       return "" unless value
 
       value = value.to_s
-      return value unless value.length > width
-      return value[0, width] if width < 4 # no room for the ellipsis
+      return value unless length(value) > width
+      return first(value, width) if width < 4 # no room for the ellipsis
 
-      "#{value[0..width-4]}..."
+      "#{first(value, width - 3)}..."
+    end
+
+    # as much of the start of the string as fits in the given room
+    def first(str, room)
+      return str[0, room] unless TablePrint::Config.multibyte
+
+      str.each_char.take_while { |c| (room -= length(c)) >= 0 }.join
     end
 
     def length(str)
